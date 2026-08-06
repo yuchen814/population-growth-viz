@@ -7,14 +7,16 @@ the United States, Indonesia and Brazil**.
 
 ## What's in it
 
-- A multi-series line chart covering 1960–2023, where each country's line draws in with
-  staggered timing and eased motion.
-- A bar panel showing each country's most recent *observed* population figure.
-- A full `prefers-reduced-motion` fallback: the chart renders instantly and completely,
-  with no transitions and no replay control.
+- A ranked horizontal bar chart covering **1960–2023**. On load the bars grow from zero with
+  **staggered timing** (110 ms between bars) and an **ease-out curve**, and the figures count
+  up in step with their own bar.
+- A **play button and year scrubber**. Bars resize and re-rank smoothly as the timeline runs.
+- A full **`prefers-reduced-motion`** fallback, plus an in-page "Reduce motion" toggle that
+  works independently of the OS setting.
+- An accessible data table listing all 64 years, with measured values highlighted.
 
-Everything (markup, styles, script and data) lives in a single `index.html`. There are no
-network requests, no build step and no dependencies.
+Everything — markup, styles, script and data — lives in a single `index.html`. No network
+requests, no dependencies, no build step required to view it.
 
 ## Data and its limits
 
@@ -22,23 +24,51 @@ The source file, `country-population-time-series.csv`, is a **5,000-row sample o
 dataset, not a complete time series**. For these five countries that leaves only 14–19 real
 observations each between 1960 and 2023, rather than 64 — and **no country has a 2023 value**.
 
-The visualization handles this as follows:
+Rather than present a smooth invented curve, the chart distinguishes four kinds of value:
 
-- Values between two real observations are **linearly interpolated**.
-- No series is **extrapolated** beyond its last real observation. This is why the United States
-  line ends at **2014** and Brazil at **2020** rather than running to 2023.
-- China, India and Indonesia reach 2023 only because the file also contains a real **2024**
-  observation for each, which brackets the final interpolated years.
-- Filled dots on the chart mark real observations; the segments between them are estimates.
-- Every figure in the bar panel is a real value from the file, labelled with the year it
-  comes from — none are interpolated.
+| Appearance | Meaning |
+|---|---|
+| Solid bar, no tag | **Measured** — reproduced exactly as it appears in the source file |
+| Solid bar, `est.` tag | **Interpolated** linearly between two measured years |
+| Hatched bar, `as of YYYY` tag | **Carried forward** from the last measured year |
+| No bar, "no measurement before YYYY" | Before the country's first observation — nothing is invented |
 
-### Most recent observed figures (≤ 2023)
+Notes on the edges:
 
-| Country | Year | Population |
-|---|---:|---:|
-| China | 2022 | 1,412,175,000 |
-| India | 2020 | 1,402,617,695 |
-| United States | 2014 | 319,257,560 |
-| Indonesia | 2016 | 264,627,418 |
-| Brazil | 2020 | 208,660,842 |
+- China, India and Indonesia reach 2023 by interpolation only because the file also contains a
+  real **2024** observation for each, which brackets the final years.
+- The file stops at **2014** for the United States and **2020** for Brazil. Later years hold
+  that last measured figure and are drawn hatched. They are *not* estimates of those countries'
+  actual 2023 populations.
+- Early years are left empty rather than back-filled: only the United States has a 1960
+  observation, and all five countries are present from 1968 onward.
+
+### Measured observations used (1960–2023)
+
+| Country | Observations | First | Last (≤2023) |
+|---|---:|---:|---:|
+| China | 16 | 1968 | 2022 |
+| India | 15 | 1962 | 2020 |
+| United States | 16 | 1960 | 2014 |
+| Indonesia | 18 | 1961 | 2016 |
+| Brazil | 14 | 1964 | 2020 |
+
+79 measured values in total; the remaining cells of the 1960–2023 grid are interpolated,
+carried forward, or empty — and are labelled as such.
+
+## Rebuilding
+
+`index.html` is generated, so the embedded data cannot drift from the source file through
+hand-editing:
+
+```sh
+python3 gen_data.py   # CSV -> data.json, tagging every year with its provenance
+python3 build.py      # template.html + data.json -> index.html
+node verify.js        # headless-Chrome checks
+```
+
+`verify.js` drives real Chrome and asserts, among other things, that all five countries render
+with the exact expected figures, that bar lengths are proportional to their values, that the
+entrance animation starts each bar ~110 ms after the previous one along a non-linear curve, and
+that under `prefers-reduced-motion` the bars are already at final width on the first painted
+frame and never change afterwards.

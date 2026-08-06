@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Population Growth 1960–2023 · China, India, USA, Indonesia, Brazil</title>
+<meta name="description" content="Animated visualization of population growth from 1960 to 2023 for China, India, the United States, Indonesia and Brazil.">
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --line:#242c37;
+    --fg:#e6edf3; --dim:#8b949e; --faint:#6e7681;
+    --dur:1100ms; --stagger:110ms;
+    --ease:cubic-bezier(.22,1,.36,1);
+    --row-h:60px; --bar-h:34px;
+    /* space reserved at the end of every track so the value label never clips */
+    --gutter:180px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--fg);
+    font:16px/1.5 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    padding:32px 20px 64px;
+  }
+  .wrap{max-width:940px;margin:0 auto}
+
+  header h1{font-size:clamp(21px,3.4vw,29px);margin:0 0 6px;letter-spacing:-.02em;font-weight:650}
+  header p.sub{margin:0;color:var(--dim);font-size:14.5px}
+
+  .yearbar{display:flex;align-items:baseline;gap:14px;margin:26px 0 14px;flex-wrap:wrap}
+  .year{
+    font-size:clamp(40px,8vw,64px);line-height:1;font-weight:700;
+    font-variant-numeric:tabular-nums;letter-spacing:-.03em;
+  }
+  .yearnote{color:var(--faint);font-size:13px}
+
+  /* ---------- chart ---------- */
+  .chart{position:relative;margin:8px 0 4px}
+  .row{
+    position:absolute;left:0;right:0;height:var(--row-h);
+    display:flex;align-items:center;
+    transition:transform var(--dur) var(--ease), opacity 420ms ease;
+    will-change:transform;
+  }
+  .label{
+    width:132px;flex:0 0 132px;padding-right:14px;text-align:right;
+    font-size:14px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .label .code{color:var(--faint);font-size:11.5px;font-weight:500;letter-spacing:.06em;display:block}
+  .track{position:relative;flex:1;height:var(--bar-h);min-width:0}
+  .bar{
+    position:absolute;inset:0 auto 0 0;height:100%;
+    width:calc((100% - var(--gutter)) * var(--frac,0));
+    border-radius:4px;background:var(--c);
+    transition:width var(--dur) var(--ease);
+    will-change:width;
+  }
+  /* carried-forward values get a hatch so they are never mistaken for measurements */
+  .bar.carry{
+    background-image:repeating-linear-gradient(135deg,
+      rgba(13,17,23,0) 0 7px, rgba(13,17,23,.42) 7px 14px);
+    opacity:.82;
+  }
+  .val{
+    position:absolute;top:50%;transform:translateY(-50%);
+    left:calc((100% - var(--gutter)) * var(--frac,0)); margin-left:10px;
+    font-variant-numeric:tabular-nums;font-size:13.5px;font-weight:600;
+    white-space:nowrap;transition:left var(--dur) var(--ease);
+    color:var(--fg);
+  }
+  .val .tag{color:var(--faint);font-weight:500;font-size:11.5px;margin-left:6px}
+  .row.nodata .track{opacity:1}
+  .row.nodata .label{opacity:.45}
+  .nodatamsg{
+    position:absolute;top:50%;left:0;transform:translateY(-50%);
+    font-size:12.5px;color:var(--faint);font-style:italic;white-space:nowrap;
+  }
+  .row.nodata .bar{width:0!important}
+
+  /* entrance: rows lift + fade in, staggered by --i */
+  .row{opacity:0;transform:translateY(var(--ty)) translateX(-10px)}
+  .chart.entered .row{opacity:1;transform:translateY(var(--ty))}
+  .chart.entering .row{
+    transition:transform var(--dur) var(--ease),opacity 520ms ease;
+    transition-delay:calc(var(--i) * var(--stagger));
+  }
+  .chart.entering .bar{transition-delay:calc(var(--i) * var(--stagger))}
+  .chart.entering .val{transition-delay:calc(var(--i) * var(--stagger))}
+
+  /* playback: quick, near-linear so scrubbing feels responsive */
+  .chart.playing .row,.chart.playing .bar,.chart.playing .val{
+    transition-duration:240ms;transition-delay:0ms;
+    transition-timing-function:cubic-bezier(.4,0,.4,1);
+  }
+
+  /* ---------- controls ---------- */
+  .controls{display:flex;align-items:center;gap:14px;margin-top:26px;flex-wrap:wrap}
+  button{
+    font:inherit;font-size:14px;font-weight:550;color:var(--fg);
+    background:var(--panel);border:1px solid var(--line);
+    padding:8px 16px;border-radius:7px;cursor:pointer;
+    transition:background 140ms ease,border-color 140ms ease;
+  }
+  button:hover{background:#1f2630;border-color:#39424f}
+  button:focus-visible,input[type=range]:focus-visible{outline:2px solid #4d8dff;outline-offset:2px}
+  #play{min-width:104px}
+  .scrub{flex:1;min-width:220px;display:flex;align-items:center;gap:11px}
+  input[type=range]{flex:1;accent-color:#4d8dff;height:22px;cursor:pointer;min-width:0}
+  .ends{color:var(--faint);font-size:12px;font-variant-numeric:tabular-nums}
+
+  .toggles{display:flex;align-items:center;gap:18px;margin-top:14px;flex-wrap:wrap}
+  label.chk{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;color:var(--dim);cursor:pointer}
+  input[type=checkbox]{accent-color:#4d8dff;width:15px;height:15px;cursor:pointer}
+
+  /* ---------- notices / legend ---------- */
+  .notice{
+    margin-top:20px;padding:11px 14px;border-radius:7px;
+    background:#12261c;border:1px solid #1e4030;color:#7ee2b8;font-size:13px;
+  }
+  .notice[hidden]{display:none}
+  .legend{
+    display:flex;gap:20px;flex-wrap:wrap;margin-top:24px;
+    padding-top:18px;border-top:1px solid var(--line);
+    font-size:12.5px;color:var(--dim);
+  }
+  .legend .item{display:inline-flex;align-items:center;gap:7px}
+  .sw{width:26px;height:12px;border-radius:3px;background:#4d8dff;flex:0 0 auto}
+  .sw.hatch{background-image:repeating-linear-gradient(135deg,
+      rgba(13,17,23,0) 0 5px,rgba(13,17,23,.45) 5px 10px)}
+  .sw.dot{background:#4d8dff;position:relative}
+  .sw.dot::after{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+    width:5px;height:5px;border-radius:50%;background:#0d1117}
+
+  footer{margin-top:22px;font-size:12.5px;color:var(--faint);line-height:1.65}
+  footer strong{color:var(--dim);font-weight:600}
+  footer a{color:#6ea8ff}
+
+  details.tbl{margin-top:24px;font-size:13px}
+  details.tbl summary{cursor:pointer;color:var(--dim);padding:7px 0}
+  details.tbl summary:hover{color:var(--fg)}
+  table{border-collapse:collapse;margin-top:12px;width:100%;font-variant-numeric:tabular-nums}
+  th,td{border:1px solid var(--line);padding:6px 9px;text-align:right;font-size:12.5px}
+  th:first-child,td:first-child{text-align:left}
+  thead th{background:var(--panel);color:var(--dim);font-weight:600}
+  td.obs{color:#7ee2b8}
+
+  .vh{position:absolute!important;width:1px;height:1px;overflow:hidden;
+    clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+
+  /* ============ REDUCED MOTION ============
+     Kill every transition/animation. Layout + all data stay identical. */
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{
+      transition-duration:.001ms!important;
+      transition-delay:0ms!important;
+      animation-duration:.001ms!important;
+      animation-iteration-count:1!important;
+      scroll-behavior:auto!important;
+    }
+    .row{opacity:1!important;transform:translateY(var(--ty))!important}
+  }
+  /* Same kill-switch, driven by the in-page toggle. */
+  body.no-motion *,body.no-motion *::before,body.no-motion *::after{
+    transition-duration:.001ms!important;transition-delay:0ms!important;
+    animation-duration:.001ms!important;
+  }
+  body.no-motion .row{opacity:1!important;transform:translateY(var(--ty))!important}
+
+  @media (max-width:560px){
+    :root{--row-h:54px;--bar-h:30px;--gutter:82px}
+    .label{width:96px;flex-basis:96px;font-size:13px}
+    .val{font-size:12.5px}
+    .val .tag{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Population growth, 1960–2023</h1>
+    <p class="sub">China · India · United States · Indonesia · Brazil</p>
+  </header>
+
+  <div class="yearbar">
+    <div class="year" id="year" aria-live="off">2023</div>
+    <div class="yearnote" id="yearnote"></div>
+  </div>
+
+  <div class="chart" id="chart" role="img" aria-labelledby="chartdesc"></div>
+  <p id="chartdesc" class="vh"></p>
+
+  <div class="controls">
+    <button id="play" aria-label="Play animation through the years">▶ Play</button>
+    <div class="scrub">
+      <span class="ends">1960</span>
+      <input type="range" id="scrub" min="1960" max="2023" step="1" value="2023"
+             aria-label="Select year" aria-valuemin="1960" aria-valuemax="2023">
+      <span class="ends">2023</span>
+    </div>
+    <button id="replay">↻ Replay intro</button>
+  </div>
+
+  <div class="toggles">
+    <label class="chk"><input type="checkbox" id="motion"> Reduce motion</label>
+    <label class="chk"><input type="checkbox" id="showinterp" checked> Mark estimated values</label>
+  </div>
+
+  <div class="notice" id="rmnotice" hidden>
+    <strong>Reduced motion is on.</strong> Bars update instantly with no animation.
+    Use the slider or Play to step through years — all data remains available.
+  </div>
+
+  <div class="legend">
+    <span class="item"><span class="sw dot"></span> Measured value (in source data)</span>
+    <span class="item"><span class="sw"></span> Interpolated between measured years</span>
+    <span class="item"><span class="sw hatch"></span> Carried forward from last measurement</span>
+  </div>
+
+  <footer>
+    <p><strong>About this data.</strong> Source: <code>country-population-time-series.csv</code>,
+    embedded directly in this page — no network requests are made.
+    The source file is a partial sample: it contains only
+    <span id="obscount"></span> measured observations for these five countries across 1960–2023,
+    not one per year. Values between two measured years are <strong>linearly interpolated</strong>.</p>
+    <p id="carrynote"></p>
+    <p>Measured figures are reproduced exactly as they appear in the source file.
+    Interpolated and carried-forward values are estimates shown to give a continuous
+    1960–2023 timeline, and are marked as such.</p>
+  </footer>
+
+  <details class="tbl">
+    <summary>View data table (measured values highlighted)</summary>
+    <div id="tblhost"></div>
+  </details>
+
+</div>
+
+<script>
+"use strict";
+
+/* Population data, extracted from country-population-time-series.csv.
+   k: obs = measured | interp = linear between measurements | carry = held from last
+      measurement | none = before first measurement */
+const DATA = __DATA__;
+
+const ORDER  = ["CHN","IND","USA","IDN","BRA"];
+const COLORS = {CHN:"#e5484d", IND:"#f5a524", USA:"#3e63dd", IDN:"#30a46c", BRA:"#8e4ec6"};
+const START = 1960, END = 2023;
+const ROW_H = () => parseFloat(getComputedStyle(document.documentElement)
+                     .getPropertyValue("--row-h")) || 60;
+
+const chart    = document.getElementById("chart");
+const yearEl   = document.getElementById("year");
+const yearNote = document.getElementById("yearnote");
+const scrub    = document.getElementById("scrub");
+const playBtn  = document.getElementById("play");
+const replayBtn= document.getElementById("replay");
+const motionBox= document.getElementById("motion");
+const interpBox= document.getElementById("showinterp");
+const rmNotice = document.getElementById("rmnotice");
+
+const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+/* Single source of truth: OS preference OR the in-page toggle. */
+const reduced = () => mq.matches || motionBox.checked;
+
+const fmt = n => n.toLocaleString("en-US");
+const compact = n =>
+  n >= 1e9 ? (n/1e9).toFixed(2) + "B" :
+  n >= 1e6 ? (n/1e6).toFixed(1) + "M" : fmt(n);
+/* narrow screens cannot fit a 13-digit figure beside the bar */
+const narrow = () => window.innerWidth <= 560;
+const num = n => narrow() ? compact(n) : fmt(n);
+
+function tagFor(p, mark) {
+  if (!mark) return "";
+  if (p.k === "interp") return ' <span class="tag">est.</span>';
+  if (p.k === "carry") return ' <span class="tag">as of ' + p.src + '</span>';
+  return "";
+}
+
+let year = END, playing = false, timer = null;
+
+/* ---------- build rows once ---------- */
+const rows = {};
+ORDER.forEach(code => {
+  const d = DATA[code];
+  const row = document.createElement("div");
+  row.className = "row";
+  row.style.setProperty("--c", COLORS[code]);
+  row.innerHTML =
+    '<div class="label">' + d.name + '<span class="code">' + code + '</span></div>' +
+    '<div class="track">' +
+      '<div class="bar"></div>' +
+      '<div class="val"></div>' +
+      '<div class="nodatamsg" hidden></div>' +
+    '</div>';
+  chart.appendChild(row);
+  rows[code] = {
+    el: row,
+    bar: row.querySelector(".bar"),
+    val: row.querySelector(".val"),
+    nod: row.querySelector(".nodatamsg")
+  };
+});
+chart.style.height = (ORDER.length * ROW_H()) + "px";
+
+const at = (code, y) => DATA[code].series[y - START];
+
+/* ---------- render a year ---------- */
+function render(y, opts) {
+  opts = opts || {};
+  const zero = !!opts.zero;          // entrance: draw bars at width 0
+  const mark = interpBox.checked;
+
+  yearEl.textContent = y;
+  scrub.value = y;
+  scrub.setAttribute("aria-valuenow", y);
+  scrub.setAttribute("aria-valuetext", y + ": " + describe(y));
+
+  const pts = ORDER.map(c => ({ code: c, p: at(c, y) }));
+  const withData = pts.filter(o => o.p.v !== null);
+
+  // adaptive scale: early years would be invisible against a fixed 1.44B max
+  const max = withData.length ? Math.max.apply(null, withData.map(o => o.p.v)) : 1;
+
+  // rank: largest first, countries without data sink to the bottom
+  const ranked = pts.slice().sort((a, b) => {
+    if (a.p.v === null && b.p.v === null) return ORDER.indexOf(a.code) - ORDER.indexOf(b.code);
+    if (a.p.v === null) return 1;
+    if (b.p.v === null) return -1;
+    return b.p.v - a.p.v;
+  });
+
+  ranked.forEach((o, i) => {
+    const r = rows[o.code], p = o.p, d = DATA[o.code];
+    r.el.style.setProperty("--i", i);
+    r.el.style.setProperty("--ty", (i * ROW_H()) + "px");
+
+    if (p.v === null) {
+      r.el.classList.add("nodata");
+      r.bar.style.width = "0%";
+      r.val.textContent = "";
+      r.nod.hidden = false;
+      r.nod.textContent = "no measurement before " + d.firstObs;
+      return;
+    }
+    r.el.classList.remove("nodata");
+    r.nod.hidden = true;
+
+    r.el.style.setProperty("--frac", zero ? 0 : p.v / max);
+    r.bar.classList.toggle("carry", mark && p.k === "carry");
+    r.val.innerHTML = (zero ? "" : num(p.v)) + tagFor(p, mark);
+  });
+
+  yearNote.textContent = describe(y);
+  document.getElementById("chartdesc").textContent =
+    "Population in " + y + ". " +
+    ranked.filter(o => o.p.v !== null)
+          .map(o => DATA[o.code].name + " " + fmt(o.p.v) +
+               (o.p.k === "obs" ? " (measured)" :
+                o.p.k === "carry" ? " (carried forward from " + o.p.src + ")" : " (estimated)"))
+          .join("; ") + ".";
+}
+
+function describe(y) {
+  const n = ORDER.filter(c => at(c, y).k === "obs").length;
+  const missing = ORDER.filter(c => at(c, y).v === null).length;
+  const bits = [];
+  bits.push(n === 0 ? "no measured values this year — all shown are estimates"
+          : n === 1 ? "1 measured value" : n + " measured values");
+  if (missing) bits.push(missing + " not yet recorded");
+  return bits.join(" · ");
+}
+
+/* ---------- entrance animation ---------- */
+function intro() {
+  chart.classList.remove("entered", "entering", "playing");
+
+  if (reduced()) {                       // no motion: land on final state at once
+    render(END);
+    chart.classList.add("entered");
+    return;
+  }
+
+  render(END, { zero: true });           // start collapsed
+  void chart.offsetWidth;                // force reflow so the 0-width is committed
+  chart.classList.add("entering");
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    chart.classList.add("entered");
+    render(END);                         // grow to real widths, staggered by --i
+    countUp();
+  }));
+
+  const total = 1100 + ORDER.length * 110 + 120;
+  setTimeout(() => chart.classList.remove("entering"), total);
+}
+
+/* number roll-up, eased in step with the bars */
+function countUp() {
+  if (reduced()) return;
+  const dur = 1100, ease = t => 1 - Math.pow(1 - t, 5);
+  // delay must match each row's visual rank so digits track their own bar
+  const targets = ORDER.map(c => {
+    const p = at(c, END);
+    if (p.v === null) return null;
+    return { code: c, to: p.v, p: p,
+             delay: (+rows[c].el.style.getPropertyValue("--i") || 0) * 110 };
+  }).filter(Boolean);
+
+  const t0 = performance.now();
+  (function tick(now) {
+    let done = true;
+    targets.forEach(t => {
+      const el = rows[t.code].val;
+      const local = (now - t0 - t.delay) / dur;
+      if (local < 0) { done = false; el.textContent = ""; return; }
+      const k = Math.min(1, local);
+      if (k < 1) done = false;
+      el.innerHTML = num(Math.round(t.to * ease(k))) +
+                     (k === 1 ? tagFor(t.p, interpBox.checked) : "");
+    });
+    if (!done) requestAnimationFrame(tick);
+    else render(END);
+  })(performance.now());
+}
+
+/* ---------- playback ---------- */
+function setPlaying(on) {
+  playing = on;
+  playBtn.textContent = on ? "❚❚ Pause" : "▶ Play";
+  playBtn.setAttribute("aria-label", on ? "Pause animation" : "Play animation through the years");
+  chart.classList.toggle("playing", on && !reduced());
+  clearInterval(timer);
+  if (!on) return;
+  if (year >= END) { year = START; render(year); }
+  timer = setInterval(() => {
+    year++;
+    if (year >= END) { year = END; render(year); setPlaying(false); return; }
+    render(year);
+  }, reduced() ? 200 : 110);
+}
+
+playBtn.addEventListener("click", () => setPlaying(!playing));
+scrub.addEventListener("input", () => {
+  setPlaying(false);
+  year = +scrub.value;
+  chart.classList.add("playing");        // short transition while dragging
+  render(year);
+});
+replayBtn.addEventListener("click", () => { setPlaying(false); year = END; intro(); });
+interpBox.addEventListener("change", () => render(year));
+
+motionBox.addEventListener("change", () => {
+  document.body.classList.toggle("no-motion", motionBox.checked);
+  rmNotice.hidden = !reduced();
+  if (reduced()) { setPlaying(false); chart.classList.remove("entering", "playing"); }
+  render(year);
+});
+mq.addEventListener("change", () => {
+  rmNotice.hidden = !reduced();
+  if (reduced()) setPlaying(false);
+  render(year);
+});
+
+window.addEventListener("resize", () => {
+  chart.style.height = (ORDER.length * ROW_H()) + "px";
+  render(year);
+});
+
+/* ---------- footnotes + table ---------- */
+(function notes() {
+  const total = ORDER.reduce((s, c) =>
+    s + DATA[c].series.filter(p => p.k === "obs").length, 0);
+  document.getElementById("obscount").textContent = total;
+
+  const carried = ORDER.filter(c => at(c, END).k === "carry")
+    .map(c => DATA[c].name + ", last measured in " + DATA[c].lastObs);
+  document.getElementById("carrynote").innerHTML = carried.length
+    ? "<strong>Note:</strong> the source file stops early for " + carried.join("; and ") +
+      ". For every year after that the chart holds the last measured figure and draws " +
+      "the bar with a hatched fill — those are not estimates of the current population."
+    : "";
+
+  let h = "<table><thead><tr><th>Year</th>" +
+    ORDER.map(c => "<th>" + DATA[c].name + "</th>").join("") + "</tr></thead><tbody>";
+  for (let y = START; y <= END; y++) {
+    h += "<tr><td>" + y + "</td>";
+    ORDER.forEach(c => {
+      const p = at(c, y);
+      h += p.v === null
+        ? '<td>—</td>'
+        : '<td class="' + (p.k === "obs" ? "obs" : "") + '">' + fmt(p.v) +
+          (p.k === "obs" ? "" : p.k === "carry" ? " ‡" : " *") + "</td>";
+    });
+    h += "</tr>";
+  }
+  h += "</tbody></table><p style='color:var(--faint);font-size:12px'>" +
+       "Green = measured in source · * interpolated · ‡ carried forward · — no measurement yet</p>";
+  document.getElementById("tblhost").innerHTML = h;
+})();
+
+/* ---------- boot ---------- */
+document.body.classList.toggle("no-motion", mq.matches);
+motionBox.checked = mq.matches;
+rmNotice.hidden = !reduced();
+intro();
+</script>
+</body>
+</html>

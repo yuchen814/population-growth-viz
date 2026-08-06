@@ -3,90 +3,175 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Population Growth 1960&ndash;2023 &middot; China, India, USA, Indonesia, Brazil</title>
+<title>Population Growth 1960–2023 · China, India, USA, Indonesia, Brazil</title>
+<meta name="description" content="Animated visualization of population growth from 1960 to 2023 for China, India, the United States, Indonesia and Brazil.">
 <style>
   :root{
-    --bg:#0d1117; --panel:#161b22; --line:#26303d;
-    --fg:#e6edf3; --muted:#8b949e; --faint:#6e7681;
-    --chn:#ff6b6b; --ind:#ffd93d; --usa:#4dabf7; --idn:#51cf66; --bra:#cc5de8;
+    --bg:#0d1117; --panel:#161b22; --line:#242c37;
+    --fg:#e6edf3; --dim:#8b949e; --faint:#6e7681;
+    --dur:1100ms; --stagger:110ms;
     --ease:cubic-bezier(.22,1,.36,1);
+    --row-h:60px; --bar-h:34px;
+    /* space reserved at the end of every track so the value label never clips */
+    --gutter:180px;
   }
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
   body{
     background:var(--bg); color:var(--fg);
-    font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font:16px/1.5 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
     -webkit-font-smoothing:antialiased;
-    padding:40px 20px 64px;
+    padding:32px 20px 64px;
   }
-  .wrap{max-width:1060px;margin:0 auto}
-  header{margin-bottom:28px}
-  h1{font-size:clamp(22px,3.4vw,32px);line-height:1.2;margin:0 0 8px;letter-spacing:-.02em}
-  .sub{color:var(--muted);font-size:15px;margin:0;max-width:70ch}
-  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 20px 12px;margin-bottom:22px}
-  .panel h2{font-size:13px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:0 0 4px;font-weight:600}
-  .panel .hint{font-size:13px;color:var(--faint);margin:0 0 16px}
-  svg{display:block;width:100%;height:auto;overflow:visible}
-  .grid line{stroke:var(--line);stroke-width:1}
-  .axis text{fill:var(--faint);font-size:12px}
-  .series{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
-  .dot{stroke:var(--panel);stroke-width:1.5}
-  .endlab{font-size:12px;font-weight:700;letter-spacing:.02em}
+  .wrap{max-width:940px;margin:0 auto}
 
-  /* ---- animated states (JS adds .go to <body> to trigger) ---- */
-  .series{stroke-dashoffset:var(--len)}
-  .dot{opacity:0;transform:scale(.1);transform-origin:center;transform-box:fill-box}
-  .endlab{opacity:0}
-  body.go .series{transition:stroke-dashoffset 1700ms var(--ease) var(--d);stroke-dashoffset:0}
-  body.go .dot{transition:opacity 420ms ease var(--d),transform 560ms var(--ease) var(--d);opacity:1;transform:scale(1)}
-  body.go .endlab{transition:opacity 500ms ease var(--d);opacity:1}
+  header h1{font-size:clamp(21px,3.4vw,29px);margin:0 0 6px;letter-spacing:-.02em;font-weight:650}
+  header p.sub{margin:0;color:var(--dim);font-size:14.5px}
 
-  /* bars */
-  .bars{list-style:none;margin:0;padding:4px 0 8px}
-  .bar-row{display:grid;grid-template-columns:118px 1fr;gap:14px;align-items:center;margin-bottom:15px}
-  .bar-lab{font-size:14px;font-weight:600;text-align:right;white-space:nowrap}
-  .bar-lab .yr{display:block;font-size:11px;font-weight:500;color:var(--faint);letter-spacing:.03em}
-  .bar-track{position:relative;height:30px;background:#1c232c;border-radius:5px;overflow:hidden}
-  .bar-fill{height:100%;width:0;border-radius:5px}
-  body.go .bar-fill{transition:width 1500ms var(--ease) var(--d);width:var(--w)}
-  .bar-val{position:absolute;inset:0;display:flex;align-items:center;padding-left:12px;
-           font-size:13px;font-variant-numeric:tabular-nums;color:#0d1117;font-weight:700;mix-blend-mode:normal}
-  .bar-val.out{padding-left:0;justify-content:flex-start;color:var(--fg)}
+  .yearbar{display:flex;align-items:baseline;gap:14px;margin:26px 0 14px;flex-wrap:wrap}
+  .year{
+    font-size:clamp(40px,8vw,64px);line-height:1;font-weight:700;
+    font-variant-numeric:tabular-nums;letter-spacing:-.03em;
+  }
+  .yearnote{color:var(--faint);font-size:13px}
 
-  .legend{display:flex;flex-wrap:wrap;gap:8px 20px;padding:6px 0 14px;margin:0;list-style:none}
-  .legend li{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--muted)}
-  .swatch{width:22px;height:3px;border-radius:2px;flex:none}
+  /* ---------- chart ---------- */
+  .chart{position:relative;margin:8px 0 4px}
+  .row{
+    position:absolute;left:0;right:0;height:var(--row-h);
+    display:flex;align-items:center;
+    transition:transform var(--dur) var(--ease), opacity 420ms ease;
+    will-change:transform;
+  }
+  .label{
+    width:132px;flex:0 0 132px;padding-right:14px;text-align:right;
+    font-size:14px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .label .code{color:var(--faint);font-size:11.5px;font-weight:500;letter-spacing:.06em;display:block}
+  .track{position:relative;flex:1;height:var(--bar-h);min-width:0}
+  .bar{
+    position:absolute;inset:0 auto 0 0;height:100%;
+    width:calc((100% - var(--gutter)) * var(--frac,0));
+    border-radius:4px;background:var(--c);
+    transition:width var(--dur) var(--ease);
+    will-change:width;
+  }
+  /* carried-forward values get a hatch so they are never mistaken for measurements */
+  .bar.carry{
+    background-image:repeating-linear-gradient(135deg,
+      rgba(13,17,23,0) 0 7px, rgba(13,17,23,.42) 7px 14px);
+    opacity:.82;
+  }
+  .val{
+    position:absolute;top:50%;transform:translateY(-50%);
+    left:calc((100% - var(--gutter)) * var(--frac,0)); margin-left:10px;
+    font-variant-numeric:tabular-nums;font-size:13.5px;font-weight:600;
+    white-space:nowrap;transition:left var(--dur) var(--ease);
+    color:var(--fg);
+  }
+  .val .tag{color:var(--faint);font-weight:500;font-size:11.5px;margin-left:6px}
+  .row.nodata .track{opacity:1}
+  .row.nodata .label{opacity:.45}
+  .nodatamsg{
+    position:absolute;top:50%;left:0;transform:translateY(-50%);
+    font-size:12.5px;color:var(--faint);font-style:italic;white-space:nowrap;
+  }
+  .row.nodata .bar{width:0!important}
 
-  .note{font-size:13.5px;color:var(--muted);line-height:1.65}
-  .note strong{color:var(--fg);font-weight:600}
-  .note ul{margin:10px 0 0;padding-left:20px}
-  .note li{margin-bottom:5px}
-  code{background:#1c232c;padding:1px 6px;border-radius:4px;font-size:12.5px;color:#a8b3bf}
+  /* entrance: rows lift + fade in, staggered by --i */
+  .row{opacity:0;transform:translateY(var(--ty)) translateX(-10px)}
+  .chart.entered .row{opacity:1;transform:translateY(var(--ty))}
+  .chart.entering .row{
+    transition:transform var(--dur) var(--ease),opacity 520ms ease;
+    transition-delay:calc(var(--i) * var(--stagger));
+  }
+  .chart.entering .bar{transition-delay:calc(var(--i) * var(--stagger))}
+  .chart.entering .val{transition-delay:calc(var(--i) * var(--stagger))}
 
-  .toolbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:22px}
+  /* playback: quick, near-linear so scrubbing feels responsive */
+  .chart.playing .row,.chart.playing .bar,.chart.playing .val{
+    transition-duration:240ms;transition-delay:0ms;
+    transition-timing-function:cubic-bezier(.4,0,.4,1);
+  }
+
+  /* ---------- controls ---------- */
+  .controls{display:flex;align-items:center;gap:14px;margin-top:26px;flex-wrap:wrap}
   button{
-    background:#21262d;color:var(--fg);border:1px solid #30363d;border-radius:7px;
-    padding:8px 16px;font:inherit;font-size:14px;cursor:pointer;transition:background 140ms ease,border-color 140ms ease}
-  button:hover{background:#2b3138;border-color:#464f59}
-  button:focus-visible{outline:2px solid var(--usa);outline-offset:2px}
-  #rm-status{font-size:13px;color:var(--faint)}
-  #rm-status.on{color:var(--idn)}
-
-  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
-           clip:rect(0 0 0 0);white-space:nowrap;border:0}
-
-  /* ---------- REDUCED MOTION: graceful, instant, complete ---------- */
-  @media (prefers-reduced-motion:reduce){
-    body.go .series,body.go .dot,body.go .endlab,body.go .bar-fill,button{transition:none !important}
-    .series{stroke-dashoffset:0 !important;stroke-dasharray:none !important}
-    .dot{opacity:1 !important;transform:none !important}
-    .endlab{opacity:1 !important}
-    .bar-fill{width:var(--w) !important}
-    #replay{display:none}
+    font:inherit;font-size:14px;font-weight:550;color:var(--fg);
+    background:var(--panel);border:1px solid var(--line);
+    padding:8px 16px;border-radius:7px;cursor:pointer;
+    transition:background 140ms ease,border-color 140ms ease;
   }
-  @media (max-width:620px){
-    .bar-row{grid-template-columns:96px 1fr;gap:10px}
-    .bar-lab{font-size:13px}
+  button:hover{background:#1f2630;border-color:#39424f}
+  button:focus-visible,input[type=range]:focus-visible{outline:2px solid #4d8dff;outline-offset:2px}
+  #play{min-width:104px}
+  .scrub{flex:1;min-width:220px;display:flex;align-items:center;gap:11px}
+  input[type=range]{flex:1;accent-color:#4d8dff;height:22px;cursor:pointer;min-width:0}
+  .ends{color:var(--faint);font-size:12px;font-variant-numeric:tabular-nums}
+
+  .toggles{display:flex;align-items:center;gap:18px;margin-top:14px;flex-wrap:wrap}
+  label.chk{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;color:var(--dim);cursor:pointer}
+  input[type=checkbox]{accent-color:#4d8dff;width:15px;height:15px;cursor:pointer}
+
+  /* ---------- notices / legend ---------- */
+  .notice{
+    margin-top:20px;padding:11px 14px;border-radius:7px;
+    background:#12261c;border:1px solid #1e4030;color:#7ee2b8;font-size:13px;
+  }
+  .notice[hidden]{display:none}
+  .legend{
+    display:flex;gap:20px;flex-wrap:wrap;margin-top:24px;
+    padding-top:18px;border-top:1px solid var(--line);
+    font-size:12.5px;color:var(--dim);
+  }
+  .legend .item{display:inline-flex;align-items:center;gap:7px}
+  .sw{width:26px;height:12px;border-radius:3px;background:#4d8dff;flex:0 0 auto}
+  .sw.hatch{background-image:repeating-linear-gradient(135deg,
+      rgba(13,17,23,0) 0 5px,rgba(13,17,23,.45) 5px 10px)}
+  .sw.dot{background:#4d8dff;position:relative}
+  .sw.dot::after{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+    width:5px;height:5px;border-radius:50%;background:#0d1117}
+
+  footer{margin-top:22px;font-size:12.5px;color:var(--faint);line-height:1.65}
+  footer strong{color:var(--dim);font-weight:600}
+  footer a{color:#6ea8ff}
+
+  details.tbl{margin-top:24px;font-size:13px}
+  details.tbl summary{cursor:pointer;color:var(--dim);padding:7px 0}
+  details.tbl summary:hover{color:var(--fg)}
+  table{border-collapse:collapse;margin-top:12px;width:100%;font-variant-numeric:tabular-nums}
+  th,td{border:1px solid var(--line);padding:6px 9px;text-align:right;font-size:12.5px}
+  th:first-child,td:first-child{text-align:left}
+  thead th{background:var(--panel);color:var(--dim);font-weight:600}
+  td.obs{color:#7ee2b8}
+
+  .vh{position:absolute!important;width:1px;height:1px;overflow:hidden;
+    clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+
+  /* ============ REDUCED MOTION ============
+     Kill every transition/animation. Layout + all data stay identical. */
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{
+      transition-duration:.001ms!important;
+      transition-delay:0ms!important;
+      animation-duration:.001ms!important;
+      animation-iteration-count:1!important;
+      scroll-behavior:auto!important;
+    }
+    .row{opacity:1!important;transform:translateY(var(--ty))!important}
+  }
+  /* Same kill-switch, driven by the in-page toggle. */
+  body.no-motion *,body.no-motion *::before,body.no-motion *::after{
+    transition-duration:.001ms!important;transition-delay:0ms!important;
+    animation-duration:.001ms!important;
+  }
+  body.no-motion .row{opacity:1!important;transform:translateY(var(--ty))!important}
+
+  @media (max-width:560px){
+    :root{--row-h:54px;--bar-h:30px;--gutter:82px}
+    .label{width:96px;flex-basis:96px;font-size:13px}
+    .val{font-size:12.5px}
+    .val .tag{display:none}
   }
 </style>
 </head>
@@ -94,212 +179,333 @@
 <div class="wrap">
 
   <header>
-    <h1>Population growth, 1960&ndash;2023</h1>
-    <p class="sub">China, India, the United States, Indonesia and Brazil. Built from a sparse sample of
-    <code>country-population-time-series.csv</code> &mdash; values between real observations are linearly
-    interpolated, and no series is extended beyond its last real data point.</p>
+    <h1>Population growth, 1960–2023</h1>
+    <p class="sub">China · India · United States · Indonesia · Brazil</p>
   </header>
 
-  <div class="toolbar">
-    <button id="replay" type="button">Replay animation</button>
-    <span id="rm-status" role="status"></span>
+  <div class="yearbar">
+    <div class="year" id="year" aria-live="off">2023</div>
+    <div class="yearnote" id="yearnote"></div>
   </div>
 
-  <section class="panel">
-    <h2>Population over time</h2>
-    <p class="hint">Lines draw in sequence; filled dots mark actual observations in the source file.</p>
-    <ul class="legend" id="legend"></ul>
-    <svg id="chart" viewBox="0 0 1000 520" role="img" aria-labelledby="chart-title">
-      <title id="chart-title">Line chart of population from 1960 to 2023 for five countries</title>
-      <g id="g-grid" class="grid"></g>
-      <g id="g-axis" class="axis"></g>
-      <g id="g-lines"></g>
-      <g id="g-dots"></g>
-      <g id="g-endlabs"></g>
-    </svg>
-  </section>
+  <div class="chart" id="chart" role="img" aria-labelledby="chartdesc"></div>
+  <p id="chartdesc" class="vh"></p>
 
-  <section class="panel">
-    <h2>Most recent observed figure (1960&ndash;2023)</h2>
-    <p class="hint">Every number below is a real value from the source file, not an interpolation. Coverage
-    differs by country, so each bar is labelled with the year it comes from.</p>
-    <ul class="bars" id="bars"></ul>
-  </section>
+  <div class="controls">
+    <button id="play" aria-label="Play animation through the years">▶ Play</button>
+    <div class="scrub">
+      <span class="ends">1960</span>
+      <input type="range" id="scrub" min="1960" max="2023" step="1" value="2023"
+             aria-label="Select year" aria-valuemin="1960" aria-valuemax="2023">
+      <span class="ends">2023</span>
+    </div>
+    <button id="replay">↻ Replay intro</button>
+  </div>
 
-  <section class="panel">
-    <h2>Data note</h2>
-    <div class="note" id="note"></div>
-  </section>
+  <div class="toggles">
+    <label class="chk"><input type="checkbox" id="motion"> Reduce motion</label>
+    <label class="chk"><input type="checkbox" id="showinterp" checked> Mark estimated values</label>
+  </div>
 
-  <table class="sr-only" id="sr-table"></table>
+  <div class="notice" id="rmnotice" hidden>
+    <strong>Reduced motion is on.</strong> Bars update instantly with no animation.
+    Use the slider or Play to step through years — all data remains available.
+  </div>
+
+  <div class="legend">
+    <span class="item"><span class="sw dot"></span> Measured value (in source data)</span>
+    <span class="item"><span class="sw"></span> Interpolated between measured years</span>
+    <span class="item"><span class="sw hatch"></span> Carried forward from last measurement</span>
+  </div>
+
+  <footer>
+    <p><strong>About this data.</strong> Source: <code>country-population-time-series.csv</code>,
+    embedded directly in this page — no network requests are made.
+    The source file is a partial sample: it contains only
+    <span id="obscount"></span> measured observations for these five countries across 1960–2023,
+    not one per year. Values between two measured years are <strong>linearly interpolated</strong>.</p>
+    <p id="carrynote"></p>
+    <p>Measured figures are reproduced exactly as they appear in the source file.
+    Interpolated and carried-forward values are estimates shown to give a continuous
+    1960–2023 timeline, and are marked as such.</p>
+  </footer>
+
+  <details class="tbl">
+    <summary>View data table (measured values highlighted)</summary>
+    <div id="tblhost"></div>
+  </details>
+
 </div>
 
 <script>
-const DATA = {"CHN": {"name": "China", "series": [[1968, 774510000], [1969, 796025000], [1970, 818565000], [1971, 841105000], [1972, 861522500], [1973, 881940000], [1974, 900350000], [1975, 916395000], [1976, 930685000], [1977, 943458333], [1978, 956231667], [1979, 969005000], [1980, 982213333], [1981, 995421667], [1982, 1008630000], [1983, 1023170000], [1984, 1037710000], [1985, 1052250000], [1986, 1066790000], [1987, 1084210000], [1988, 1101630000], [1989, 1118650000], [1990, 1132348333], [1991, 1146046667], [1992, 1159745000], [1993, 1173443333], [1994, 1187141667], [1995, 1200840000], [1996, 1214538333], [1997, 1228236667], [1998, 1241935000], [1999, 1250048235], [2000, 1258161471], [2001, 1266274706], [2002, 1274387941], [2003, 1282501176], [2004, 1290614412], [2005, 1298727647], [2006, 1306840882], [2007, 1314954118], [2008, 1323067353], [2009, 1331180588], [2010, 1339293824], [2011, 1347407059], [2012, 1355520294], [2013, 1363633529], [2014, 1371746765], [2015, 1379860000], [2016, 1387790000], [2017, 1391854167], [2018, 1395918333], [2019, 1399982500], [2020, 1404046667], [2021, 1408110833], [2022, 1412175000], [2023, 1410575000]], "observed": [[1968, 774510000], [1969, 796025000], [1971, 841105000], [1973, 881940000], [1974, 900350000], [1975, 916395000], [1976, 930685000], [1979, 969005000], [1982, 1008630000], [1986, 1066790000], [1988, 1101630000], [1989, 1118650000], [1998, 1241935000], [2015, 1379860000], [2016, 1387790000], [2022, 1412175000]], "firstObs": 1968, "lastObsAll": 2024, "lastObsAllVal": 1408975000, "lastIn": 2022, "lastInVal": 1412175000, "lineEnd": 2023}, "IND": {"name": "India", "series": [[1962, 457283090], [1963, 468256344], [1964, 479229598], [1965, 490021856], [1966, 500814114], [1967, 511606372], [1968, 523582910], [1969, 535559447], [1970, 547535985], [1971, 559512523], [1972, 571489060], [1973, 583465598], [1974, 597387566], [1975, 611309535], [1976, 626115766], [1977, 640921998], [1978, 655728229], [1979, 671874540], [1980, 688020851], [1981, 704167162], [1982, 720313473], [1983, 737758246], [1984, 755203020], [1985, 772647793], [1986, 790879525], [1987, 809111258], [1988, 827342990], [1989, 846336998], [1990, 865331005], [1991, 884325013], [1992, 903319021], [1993, 922313029], [1994, 941307036], [1995, 960301044], [1996, 979825382], [1997, 999349720], [1998, 1018874057], [1999, 1038398395], [2000, 1057922733], [2001, 1076404753], [2002, 1094886773], [2003, 1113368793], [2004, 1131850813], [2005, 1150332833], [2006, 1168814854], [2007, 1187296874], [2008, 1205778894], [2009, 1224260914], [2010, 1242742934], [2011, 1261224954], [2012, 1278242366], [2013, 1295259779], [2014, 1312277191], [2015, 1327627815], [2016, 1342978439], [2017, 1358329064], [2018, 1373679688], [2019, 1389030312], [2020, 1402617695], [2021, 1414697219], [2022, 1426776743], [2023, 1438856267]], "observed": [[1962, 457283090], [1964, 479229598], [1967, 511606372], [1973, 583465598], [1975, 611309535], [1978, 655728229], [1982, 720313473], [1985, 772647793], [1988, 827342990], [1995, 960301044], [2000, 1057922733], [2011, 1261224954], [2014, 1312277191], [2019, 1389030312], [2020, 1402617695]], "firstObs": 1962, "lastObsAll": 2024, "lastObsAllVal": 1450935791, "lastIn": 2020, "lastInVal": 1402617695, "lineEnd": 2023}, "USA": {"name": "United States", "series": [[1960, 180671000], [1961, 183528000], [1962, 186385000], [1963, 189242000], [1964, 191889000], [1965, 194163333], [1966, 196437667], [1967, 198712000], [1968, 200825333], [1969, 202938667], [1970, 205052000], [1971, 207661000], [1972, 209896000], [1973, 212010833], [1974, 214125667], [1975, 216240500], [1976, 218355333], [1977, 220470167], [1978, 222585000], [1979, 225055000], [1980, 227239250], [1981, 229423500], [1982, 231607750], [1983, 233792000], [1984, 235933400], [1985, 238074800], [1986, 240216200], [1987, 242357600], [1988, 244499000], [1989, 246819000], [1990, 250048750], [1991, 253278500], [1992, 256508250], [1993, 259738000], [1994, 262967750], [1995, 266197500], [1996, 269427250], [1997, 272657000], [1998, 275734989], [1999, 278812978], [2000, 281890966], [2001, 284968955], [2002, 287701099], [2003, 290433244], [2004, 293165388], [2005, 295897533], [2006, 298629677], [2007, 301361822], [2008, 304093966], [2009, 306621232], [2010, 309148497], [2011, 311675763], [2012, 314203029], [2013, 316730294], [2014, 319257560]], "observed": [[1960, 180671000], [1963, 189242000], [1964, 191889000], [1967, 198712000], [1970, 205052000], [1971, 207661000], [1972, 209896000], [1978, 222585000], [1979, 225055000], [1983, 233792000], [1988, 244499000], [1989, 246819000], [1997, 272657000], [2001, 284968955], [2008, 304093966], [2014, 319257560]], "firstObs": 1960, "lastObsAll": 2014, "lastObsAllVal": 319257560, "lastIn": 2014, "lastInVal": 319257560, "lineEnd": 2014}, "IDN": {"name": "Indonesia", "series": [[1961, 90791249], [1962, 93666021], [1963, 96540793], [1964, 99415566], [1965, 102290338], [1966, 105165110], [1967, 108039882], [1968, 110914654], [1969, 113789426], [1970, 116664198], [1971, 119538971], [1972, 122413743], [1973, 125288515], [1974, 128646235], [1975, 132003955], [1976, 135361674], [1977, 138719394], [1978, 142077114], [1979, 145434834], [1980, 148988971], [1981, 152543108], [1982, 156097244], [1983, 159651381], [1984, 163251124], [1985, 166713094], [1986, 170175065], [1987, 173515065], [1988, 176855065], [1989, 180178082], [1990, 183501098], [1991, 186778490], [1992, 190055882], [1993, 193333273], [1994, 196610665], [1995, 199888057], [1996, 203204348], [1997, 206536095], [1998, 209770382], [1999, 213004668], [2000, 216077790], [2001, 219097902], [2002, 222088495], [2003, 225007572], [2004, 227926649], [2005, 231005976], [2006, 234085304], [2007, 237164631], [2008, 240243958], [2009, 243323285], [2010, 246402613], [2011, 249481940], [2012, 252561267], [2013, 255640594], [2014, 258719922], [2015, 261799249], [2016, 264627418], [2017, 266984982], [2018, 269342546], [2019, 271700110], [2020, 274057674], [2021, 276415239], [2022, 278772803], [2023, 281130367]], "observed": [[1961, 90791249], [1973, 125288515], [1979, 145434834], [1983, 159651381], [1984, 163251124], [1986, 170175065], [1988, 176855065], [1990, 183501098], [1995, 199888057], [1996, 203204348], [1997, 206536095], [1999, 213004668], [2000, 216077790], [2001, 219097902], [2002, 222088495], [2004, 227926649], [2015, 261799249], [2016, 264627418]], "firstObs": 1961, "lastObsAll": 2024, "lastObsAllVal": 283487931, "lastIn": 2016, "lastInVal": 264627418, "lineEnd": 2023}, "BRA": {"name": "Brazil", "series": [[1964, 81488595], [1965, 83813977], [1966, 86139359], [1967, 88619471], [1968, 91099584], [1969, 93579696], [1970, 96059809], [1971, 98539921], [1972, 101020034], [1973, 103500146], [1974, 105980259], [1975, 108460371], [1976, 110940484], [1977, 113420596], [1978, 115900709], [1979, 118380821], [1980, 121231614], [1981, 124082406], [1982, 126933199], [1983, 129783992], [1984, 132634785], [1985, 135485577], [1986, 138336370], [1987, 140952450], [1988, 143568529], [1989, 146184608], [1990, 148800688], [1991, 151416768], [1992, 154032847], [1993, 156648926], [1994, 159265006], [1995, 161733778], [1996, 164202549], [1997, 166661659], [1998, 169159655], [1999, 171641543], [2000, 173685384], [2001, 175729225], [2002, 177773065], [2003, 179816906], [2004, 181860747], [2005, 183904588], [2006, 185948429], [2007, 187992269], [2008, 190036110], [2009, 192079951], [2010, 193701929], [2011, 195252596], [2012, 196803262], [2013, 198353928], [2014, 199904595], [2015, 201455262], [2016, 203005928], [2017, 204556594], [2018, 206107261], [2019, 207455459], [2020, 208660842]], "observed": [[1964, 81488595], [1966, 86139359], [1979, 118380821], [1986, 138336370], [1994, 159265006], [1996, 164202549], [1997, 166661659], [1998, 169159655], [1999, 171641543], [2009, 192079951], [2010, 193701929], [2018, 206107261], [2019, 207455459], [2020, 208660842]], "firstObs": 1964, "lastObsAll": 2020, "lastObsAllVal": 208660842, "lastIn": 2020, "lastInVal": 208660842, "lineEnd": 2020}};
-const ORDER = ["CHN","IND","USA","IDN","BRA"];
-const COLOR = {CHN:"#ff6b6b",IND:"#ffd93d",USA:"#4dabf7",IDN:"#51cf66",BRA:"#cc5de8"};
-const Y0=1960, Y1=2023, YMAX=1.5e9;
-const W=1000,H=520,L=78,R=132,T=28,B=52;
+"use strict";
 
-const sx = y => L + (y-Y0)/(Y1-Y0)*(W-L-R);
-const sy = v => H-B - v/YMAX*(H-T-B);
-const NS = "http://www.w3.org/2000/svg";
-const el = (n,a={}) => { const e=document.createElementNS(NS,n);
-  for(const k in a) e.setAttribute(k,a[k]); return e; };
-const commas = n => n.toLocaleString("en-US");
-const abbrev = n => n>=1e9 ? (n/1e9).toFixed(2)+"B" : (n/1e6).toFixed(1)+"M";
+/* Population data, extracted from country-population-time-series.csv.
+   k: obs = measured | interp = linear between measurements | carry = held from last
+      measurement | none = before first measurement */
+const DATA = {"CHN":{"name":"China","code":"CHN","firstObs":1968,"lastObs":2024,"nObs":17,"obsYears":[1968,1969,1971,1973,1974,1975,1976,1979,1982,1986,1988,1989,1998,2015,2016,2022,2024],"series":[{"y":1960,"v":null,"k":"none"},{"y":1961,"v":null,"k":"none"},{"y":1962,"v":null,"k":"none"},{"y":1963,"v":null,"k":"none"},{"y":1964,"v":null,"k":"none"},{"y":1965,"v":null,"k":"none"},{"y":1966,"v":null,"k":"none"},{"y":1967,"v":null,"k":"none"},{"y":1968,"v":774510000,"k":"obs"},{"y":1969,"v":796025000,"k":"obs"},{"y":1970,"v":818565000,"k":"interp"},{"y":1971,"v":841105000,"k":"obs"},{"y":1972,"v":861522500,"k":"interp"},{"y":1973,"v":881940000,"k":"obs"},{"y":1974,"v":900350000,"k":"obs"},{"y":1975,"v":916395000,"k":"obs"},{"y":1976,"v":930685000,"k":"obs"},{"y":1977,"v":943458333,"k":"interp"},{"y":1978,"v":956231667,"k":"interp"},{"y":1979,"v":969005000,"k":"obs"},{"y":1980,"v":982213333,"k":"interp"},{"y":1981,"v":995421667,"k":"interp"},{"y":1982,"v":1008630000,"k":"obs"},{"y":1983,"v":1023170000,"k":"interp"},{"y":1984,"v":1037710000,"k":"interp"},{"y":1985,"v":1052250000,"k":"interp"},{"y":1986,"v":1066790000,"k":"obs"},{"y":1987,"v":1084210000,"k":"interp"},{"y":1988,"v":1101630000,"k":"obs"},{"y":1989,"v":1118650000,"k":"obs"},{"y":1990,"v":1132348333,"k":"interp"},{"y":1991,"v":1146046667,"k":"interp"},{"y":1992,"v":1159745000,"k":"interp"},{"y":1993,"v":1173443333,"k":"interp"},{"y":1994,"v":1187141667,"k":"interp"},{"y":1995,"v":1200840000,"k":"interp"},{"y":1996,"v":1214538333,"k":"interp"},{"y":1997,"v":1228236667,"k":"interp"},{"y":1998,"v":1241935000,"k":"obs"},{"y":1999,"v":1250048235,"k":"interp"},{"y":2000,"v":1258161471,"k":"interp"},{"y":2001,"v":1266274706,"k":"interp"},{"y":2002,"v":1274387941,"k":"interp"},{"y":2003,"v":1282501176,"k":"interp"},{"y":2004,"v":1290614412,"k":"interp"},{"y":2005,"v":1298727647,"k":"interp"},{"y":2006,"v":1306840882,"k":"interp"},{"y":2007,"v":1314954118,"k":"interp"},{"y":2008,"v":1323067353,"k":"interp"},{"y":2009,"v":1331180588,"k":"interp"},{"y":2010,"v":1339293824,"k":"interp"},{"y":2011,"v":1347407059,"k":"interp"},{"y":2012,"v":1355520294,"k":"interp"},{"y":2013,"v":1363633529,"k":"interp"},{"y":2014,"v":1371746765,"k":"interp"},{"y":2015,"v":1379860000,"k":"obs"},{"y":2016,"v":1387790000,"k":"obs"},{"y":2017,"v":1391854167,"k":"interp"},{"y":2018,"v":1395918333,"k":"interp"},{"y":2019,"v":1399982500,"k":"interp"},{"y":2020,"v":1404046667,"k":"interp"},{"y":2021,"v":1408110833,"k":"interp"},{"y":2022,"v":1412175000,"k":"obs"},{"y":2023,"v":1410575000,"k":"interp"}]},"IND":{"name":"India","code":"IND","firstObs":1962,"lastObs":2024,"nObs":16,"obsYears":[1962,1964,1967,1973,1975,1978,1982,1985,1988,1995,2000,2011,2014,2019,2020,2024],"series":[{"y":1960,"v":null,"k":"none"},{"y":1961,"v":null,"k":"none"},{"y":1962,"v":457283090,"k":"obs"},{"y":1963,"v":468256344,"k":"interp"},{"y":1964,"v":479229598,"k":"obs"},{"y":1965,"v":490021856,"k":"interp"},{"y":1966,"v":500814114,"k":"interp"},{"y":1967,"v":511606372,"k":"obs"},{"y":1968,"v":523582910,"k":"interp"},{"y":1969,"v":535559447,"k":"interp"},{"y":1970,"v":547535985,"k":"interp"},{"y":1971,"v":559512523,"k":"interp"},{"y":1972,"v":571489060,"k":"interp"},{"y":1973,"v":583465598,"k":"obs"},{"y":1974,"v":597387566,"k":"interp"},{"y":1975,"v":611309535,"k":"obs"},{"y":1976,"v":626115766,"k":"interp"},{"y":1977,"v":640921998,"k":"interp"},{"y":1978,"v":655728229,"k":"obs"},{"y":1979,"v":671874540,"k":"interp"},{"y":1980,"v":688020851,"k":"interp"},{"y":1981,"v":704167162,"k":"interp"},{"y":1982,"v":720313473,"k":"obs"},{"y":1983,"v":737758246,"k":"interp"},{"y":1984,"v":755203020,"k":"interp"},{"y":1985,"v":772647793,"k":"obs"},{"y":1986,"v":790879525,"k":"interp"},{"y":1987,"v":809111258,"k":"interp"},{"y":1988,"v":827342990,"k":"obs"},{"y":1989,"v":846336998,"k":"interp"},{"y":1990,"v":865331005,"k":"interp"},{"y":1991,"v":884325013,"k":"interp"},{"y":1992,"v":903319021,"k":"interp"},{"y":1993,"v":922313029,"k":"interp"},{"y":1994,"v":941307036,"k":"interp"},{"y":1995,"v":960301044,"k":"obs"},{"y":1996,"v":979825382,"k":"interp"},{"y":1997,"v":999349720,"k":"interp"},{"y":1998,"v":1018874057,"k":"interp"},{"y":1999,"v":1038398395,"k":"interp"},{"y":2000,"v":1057922733,"k":"obs"},{"y":2001,"v":1076404753,"k":"interp"},{"y":2002,"v":1094886773,"k":"interp"},{"y":2003,"v":1113368793,"k":"interp"},{"y":2004,"v":1131850813,"k":"interp"},{"y":2005,"v":1150332833,"k":"interp"},{"y":2006,"v":1168814854,"k":"interp"},{"y":2007,"v":1187296874,"k":"interp"},{"y":2008,"v":1205778894,"k":"interp"},{"y":2009,"v":1224260914,"k":"interp"},{"y":2010,"v":1242742934,"k":"interp"},{"y":2011,"v":1261224954,"k":"obs"},{"y":2012,"v":1278242366,"k":"interp"},{"y":2013,"v":1295259779,"k":"interp"},{"y":2014,"v":1312277191,"k":"obs"},{"y":2015,"v":1327627815,"k":"interp"},{"y":2016,"v":1342978439,"k":"interp"},{"y":2017,"v":1358329064,"k":"interp"},{"y":2018,"v":1373679688,"k":"interp"},{"y":2019,"v":1389030312,"k":"obs"},{"y":2020,"v":1402617695,"k":"obs"},{"y":2021,"v":1414697219,"k":"interp"},{"y":2022,"v":1426776743,"k":"interp"},{"y":2023,"v":1438856267,"k":"interp"}]},"USA":{"name":"United States","code":"USA","firstObs":1960,"lastObs":2014,"nObs":16,"obsYears":[1960,1963,1964,1967,1970,1971,1972,1978,1979,1983,1988,1989,1997,2001,2008,2014],"series":[{"y":1960,"v":180671000,"k":"obs"},{"y":1961,"v":183528000,"k":"interp"},{"y":1962,"v":186385000,"k":"interp"},{"y":1963,"v":189242000,"k":"obs"},{"y":1964,"v":191889000,"k":"obs"},{"y":1965,"v":194163333,"k":"interp"},{"y":1966,"v":196437667,"k":"interp"},{"y":1967,"v":198712000,"k":"obs"},{"y":1968,"v":200825333,"k":"interp"},{"y":1969,"v":202938667,"k":"interp"},{"y":1970,"v":205052000,"k":"obs"},{"y":1971,"v":207661000,"k":"obs"},{"y":1972,"v":209896000,"k":"obs"},{"y":1973,"v":212010833,"k":"interp"},{"y":1974,"v":214125667,"k":"interp"},{"y":1975,"v":216240500,"k":"interp"},{"y":1976,"v":218355333,"k":"interp"},{"y":1977,"v":220470167,"k":"interp"},{"y":1978,"v":222585000,"k":"obs"},{"y":1979,"v":225055000,"k":"obs"},{"y":1980,"v":227239250,"k":"interp"},{"y":1981,"v":229423500,"k":"interp"},{"y":1982,"v":231607750,"k":"interp"},{"y":1983,"v":233792000,"k":"obs"},{"y":1984,"v":235933400,"k":"interp"},{"y":1985,"v":238074800,"k":"interp"},{"y":1986,"v":240216200,"k":"interp"},{"y":1987,"v":242357600,"k":"interp"},{"y":1988,"v":244499000,"k":"obs"},{"y":1989,"v":246819000,"k":"obs"},{"y":1990,"v":250048750,"k":"interp"},{"y":1991,"v":253278500,"k":"interp"},{"y":1992,"v":256508250,"k":"interp"},{"y":1993,"v":259738000,"k":"interp"},{"y":1994,"v":262967750,"k":"interp"},{"y":1995,"v":266197500,"k":"interp"},{"y":1996,"v":269427250,"k":"interp"},{"y":1997,"v":272657000,"k":"obs"},{"y":1998,"v":275734989,"k":"interp"},{"y":1999,"v":278812978,"k":"interp"},{"y":2000,"v":281890966,"k":"interp"},{"y":2001,"v":284968955,"k":"obs"},{"y":2002,"v":287701099,"k":"interp"},{"y":2003,"v":290433244,"k":"interp"},{"y":2004,"v":293165388,"k":"interp"},{"y":2005,"v":295897533,"k":"interp"},{"y":2006,"v":298629677,"k":"interp"},{"y":2007,"v":301361822,"k":"interp"},{"y":2008,"v":304093966,"k":"obs"},{"y":2009,"v":306621232,"k":"interp"},{"y":2010,"v":309148497,"k":"interp"},{"y":2011,"v":311675763,"k":"interp"},{"y":2012,"v":314203029,"k":"interp"},{"y":2013,"v":316730294,"k":"interp"},{"y":2014,"v":319257560,"k":"obs"},{"y":2015,"v":319257560,"k":"carry","src":2014},{"y":2016,"v":319257560,"k":"carry","src":2014},{"y":2017,"v":319257560,"k":"carry","src":2014},{"y":2018,"v":319257560,"k":"carry","src":2014},{"y":2019,"v":319257560,"k":"carry","src":2014},{"y":2020,"v":319257560,"k":"carry","src":2014},{"y":2021,"v":319257560,"k":"carry","src":2014},{"y":2022,"v":319257560,"k":"carry","src":2014},{"y":2023,"v":319257560,"k":"carry","src":2014}]},"IDN":{"name":"Indonesia","code":"IDN","firstObs":1961,"lastObs":2024,"nObs":19,"obsYears":[1961,1973,1979,1983,1984,1986,1988,1990,1995,1996,1997,1999,2000,2001,2002,2004,2015,2016,2024],"series":[{"y":1960,"v":null,"k":"none"},{"y":1961,"v":90791249,"k":"obs"},{"y":1962,"v":93666021,"k":"interp"},{"y":1963,"v":96540793,"k":"interp"},{"y":1964,"v":99415566,"k":"interp"},{"y":1965,"v":102290338,"k":"interp"},{"y":1966,"v":105165110,"k":"interp"},{"y":1967,"v":108039882,"k":"interp"},{"y":1968,"v":110914654,"k":"interp"},{"y":1969,"v":113789426,"k":"interp"},{"y":1970,"v":116664198,"k":"interp"},{"y":1971,"v":119538971,"k":"interp"},{"y":1972,"v":122413743,"k":"interp"},{"y":1973,"v":125288515,"k":"obs"},{"y":1974,"v":128646235,"k":"interp"},{"y":1975,"v":132003955,"k":"interp"},{"y":1976,"v":135361674,"k":"interp"},{"y":1977,"v":138719394,"k":"interp"},{"y":1978,"v":142077114,"k":"interp"},{"y":1979,"v":145434834,"k":"obs"},{"y":1980,"v":148988971,"k":"interp"},{"y":1981,"v":152543108,"k":"interp"},{"y":1982,"v":156097244,"k":"interp"},{"y":1983,"v":159651381,"k":"obs"},{"y":1984,"v":163251124,"k":"obs"},{"y":1985,"v":166713094,"k":"interp"},{"y":1986,"v":170175065,"k":"obs"},{"y":1987,"v":173515065,"k":"interp"},{"y":1988,"v":176855065,"k":"obs"},{"y":1989,"v":180178082,"k":"interp"},{"y":1990,"v":183501098,"k":"obs"},{"y":1991,"v":186778490,"k":"interp"},{"y":1992,"v":190055882,"k":"interp"},{"y":1993,"v":193333273,"k":"interp"},{"y":1994,"v":196610665,"k":"interp"},{"y":1995,"v":199888057,"k":"obs"},{"y":1996,"v":203204348,"k":"obs"},{"y":1997,"v":206536095,"k":"obs"},{"y":1998,"v":209770382,"k":"interp"},{"y":1999,"v":213004668,"k":"obs"},{"y":2000,"v":216077790,"k":"obs"},{"y":2001,"v":219097902,"k":"obs"},{"y":2002,"v":222088495,"k":"obs"},{"y":2003,"v":225007572,"k":"interp"},{"y":2004,"v":227926649,"k":"obs"},{"y":2005,"v":231005976,"k":"interp"},{"y":2006,"v":234085304,"k":"interp"},{"y":2007,"v":237164631,"k":"interp"},{"y":2008,"v":240243958,"k":"interp"},{"y":2009,"v":243323285,"k":"interp"},{"y":2010,"v":246402613,"k":"interp"},{"y":2011,"v":249481940,"k":"interp"},{"y":2012,"v":252561267,"k":"interp"},{"y":2013,"v":255640594,"k":"interp"},{"y":2014,"v":258719922,"k":"interp"},{"y":2015,"v":261799249,"k":"obs"},{"y":2016,"v":264627418,"k":"obs"},{"y":2017,"v":266984982,"k":"interp"},{"y":2018,"v":269342546,"k":"interp"},{"y":2019,"v":271700110,"k":"interp"},{"y":2020,"v":274057674,"k":"interp"},{"y":2021,"v":276415239,"k":"interp"},{"y":2022,"v":278772803,"k":"interp"},{"y":2023,"v":281130367,"k":"interp"}]},"BRA":{"name":"Brazil","code":"BRA","firstObs":1964,"lastObs":2020,"nObs":14,"obsYears":[1964,1966,1979,1986,1994,1996,1997,1998,1999,2009,2010,2018,2019,2020],"series":[{"y":1960,"v":null,"k":"none"},{"y":1961,"v":null,"k":"none"},{"y":1962,"v":null,"k":"none"},{"y":1963,"v":null,"k":"none"},{"y":1964,"v":81488595,"k":"obs"},{"y":1965,"v":83813977,"k":"interp"},{"y":1966,"v":86139359,"k":"obs"},{"y":1967,"v":88619471,"k":"interp"},{"y":1968,"v":91099584,"k":"interp"},{"y":1969,"v":93579696,"k":"interp"},{"y":1970,"v":96059809,"k":"interp"},{"y":1971,"v":98539921,"k":"interp"},{"y":1972,"v":101020034,"k":"interp"},{"y":1973,"v":103500146,"k":"interp"},{"y":1974,"v":105980259,"k":"interp"},{"y":1975,"v":108460371,"k":"interp"},{"y":1976,"v":110940484,"k":"interp"},{"y":1977,"v":113420596,"k":"interp"},{"y":1978,"v":115900709,"k":"interp"},{"y":1979,"v":118380821,"k":"obs"},{"y":1980,"v":121231614,"k":"interp"},{"y":1981,"v":124082406,"k":"interp"},{"y":1982,"v":126933199,"k":"interp"},{"y":1983,"v":129783992,"k":"interp"},{"y":1984,"v":132634785,"k":"interp"},{"y":1985,"v":135485577,"k":"interp"},{"y":1986,"v":138336370,"k":"obs"},{"y":1987,"v":140952450,"k":"interp"},{"y":1988,"v":143568529,"k":"interp"},{"y":1989,"v":146184608,"k":"interp"},{"y":1990,"v":148800688,"k":"interp"},{"y":1991,"v":151416768,"k":"interp"},{"y":1992,"v":154032847,"k":"interp"},{"y":1993,"v":156648926,"k":"interp"},{"y":1994,"v":159265006,"k":"obs"},{"y":1995,"v":161733778,"k":"interp"},{"y":1996,"v":164202549,"k":"obs"},{"y":1997,"v":166661659,"k":"obs"},{"y":1998,"v":169159655,"k":"obs"},{"y":1999,"v":171641543,"k":"obs"},{"y":2000,"v":173685384,"k":"interp"},{"y":2001,"v":175729225,"k":"interp"},{"y":2002,"v":177773065,"k":"interp"},{"y":2003,"v":179816906,"k":"interp"},{"y":2004,"v":181860747,"k":"interp"},{"y":2005,"v":183904588,"k":"interp"},{"y":2006,"v":185948429,"k":"interp"},{"y":2007,"v":187992269,"k":"interp"},{"y":2008,"v":190036110,"k":"interp"},{"y":2009,"v":192079951,"k":"obs"},{"y":2010,"v":193701929,"k":"obs"},{"y":2011,"v":195252596,"k":"interp"},{"y":2012,"v":196803262,"k":"interp"},{"y":2013,"v":198353928,"k":"interp"},{"y":2014,"v":199904595,"k":"interp"},{"y":2015,"v":201455262,"k":"interp"},{"y":2016,"v":203005928,"k":"interp"},{"y":2017,"v":204556594,"k":"interp"},{"y":2018,"v":206107261,"k":"obs"},{"y":2019,"v":207455459,"k":"obs"},{"y":2020,"v":208660842,"k":"obs"},{"y":2021,"v":208660842,"k":"carry","src":2020},{"y":2022,"v":208660842,"k":"carry","src":2020},{"y":2023,"v":208660842,"k":"carry","src":2020}]}};
+
+const ORDER  = ["CHN","IND","USA","IDN","BRA"];
+const COLORS = {CHN:"#e5484d", IND:"#f5a524", USA:"#3e63dd", IDN:"#30a46c", BRA:"#8e4ec6"};
+const START = 1960, END = 2023;
+const ROW_H = () => parseFloat(getComputedStyle(document.documentElement)
+                     .getPropertyValue("--row-h")) || 60;
+
+const chart    = document.getElementById("chart");
+const yearEl   = document.getElementById("year");
+const yearNote = document.getElementById("yearnote");
+const scrub    = document.getElementById("scrub");
+const playBtn  = document.getElementById("play");
+const replayBtn= document.getElementById("replay");
+const motionBox= document.getElementById("motion");
+const interpBox= document.getElementById("showinterp");
+const rmNotice = document.getElementById("rmnotice");
 
 const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+/* Single source of truth: OS preference OR the in-page toggle. */
+const reduced = () => mq.matches || motionBox.checked;
 
-/* ---------- chart scaffolding ---------- */
-const gGrid=document.getElementById("g-grid"), gAxis=document.getElementById("g-axis");
-for(let v=0; v<=YMAX; v+=250e6){
-  gGrid.appendChild(el("line",{x1:L,x2:W-R,y1:sy(v),y2:sy(v)}));
-  const t=el("text",{x:L-12,y:sy(v)+4,"text-anchor":"end"});
-  t.textContent = v===0 ? "0" : abbrev(v);
-  gAxis.appendChild(t);
+const fmt = n => n.toLocaleString("en-US");
+const compact = n =>
+  n >= 1e9 ? (n/1e9).toFixed(2) + "B" :
+  n >= 1e6 ? (n/1e6).toFixed(1) + "M" : fmt(n);
+/* narrow screens cannot fit a 13-digit figure beside the bar */
+const narrow = () => window.innerWidth <= 560;
+const num = n => narrow() ? compact(n) : fmt(n);
+
+function tagFor(p, mark) {
+  if (!mark) return "";
+  if (p.k === "interp") return ' <span class="tag">est.</span>';
+  if (p.k === "carry") return ' <span class="tag">as of ' + p.src + '</span>';
+  return "";
 }
-for(let y=1960; y<=2020; y+=10){
-  const t=el("text",{x:sx(y),y:H-B+24,"text-anchor":"middle"}); t.textContent=y; gAxis.appendChild(t);
-}
-const tEnd=el("text",{x:sx(2023),y:H-B+24,"text-anchor":"middle"}); tEnd.textContent="2023"; gAxis.appendChild(tEnd);
 
-/* ---------- series ---------- */
-const gLines=document.getElementById("g-lines"), gDots=document.getElementById("g-dots"),
-      gEnd=document.getElementById("g-endlabs"), legend=document.getElementById("legend");
-const paths=[], endLabs=[];
+let year = END, playing = false, timer = null;
 
-ORDER.forEach((code,i)=>{
-  const c=DATA[code], col=COLOR[code], delay=i*230;
-  const d = c.series.map((p,j)=>(j?"L":"M")+sx(p[0]).toFixed(2)+" "+sy(p[1]).toFixed(2)).join(" ");
-  const path=el("path",{class:"series",d,stroke:col});
-  path.style.setProperty("--d",delay+"ms");
-  gLines.appendChild(path);
-  paths.push(path);
+/* ---------- build rows once ---------- */
+const rows = {};
+ORDER.forEach(code => {
+  const d = DATA[code];
+  const row = document.createElement("div");
+  row.className = "row";
+  row.style.setProperty("--c", COLORS[code]);
+  row.innerHTML =
+    '<div class="label">' + d.name + '<span class="code">' + code + '</span></div>' +
+    '<div class="track">' +
+      '<div class="bar"></div>' +
+      '<div class="val"></div>' +
+      '<div class="nodatamsg" hidden></div>' +
+    '</div>';
+  chart.appendChild(row);
+  rows[code] = {
+    el: row,
+    bar: row.querySelector(".bar"),
+    val: row.querySelector(".val"),
+    nod: row.querySelector(".nodatamsg")
+  };
+});
+chart.style.height = (ORDER.length * ROW_H()) + "px";
 
-  const y0=c.series[0][0], y1=c.series[c.series.length-1][0], span=Math.max(1,y1-y0);
-  c.observed.forEach(([yr,val])=>{
-    const dot=el("circle",{class:"dot",cx:sx(yr).toFixed(2),cy:sy(val).toFixed(2),r:3.6,fill:col});
-    dot.style.setProperty("--d",(delay+((yr-y0)/span)*1700).toFixed(0)+"ms");
-    const ttl=el("title"); ttl.textContent=`${c.name} ${yr}: ${commas(val)} (observed)`;
-    dot.appendChild(ttl);
-    gDots.appendChild(dot);
+const at = (code, y) => DATA[code].series[y - START];
+
+/* ---------- render a year ---------- */
+function render(y, opts) {
+  opts = opts || {};
+  const zero = !!opts.zero;          // entrance: draw bars at width 0
+  const mark = interpBox.checked;
+
+  yearEl.textContent = y;
+  scrub.value = y;
+  scrub.setAttribute("aria-valuenow", y);
+  scrub.setAttribute("aria-valuetext", y + ": " + describe(y));
+
+  const pts = ORDER.map(c => ({ code: c, p: at(c, y) }));
+  const withData = pts.filter(o => o.p.v !== null);
+
+  // adaptive scale: early years would be invisible against a fixed 1.44B max
+  const max = withData.length ? Math.max.apply(null, withData.map(o => o.p.v)) : 1;
+
+  // rank: largest first, countries without data sink to the bottom
+  const ranked = pts.slice().sort((a, b) => {
+    if (a.p.v === null && b.p.v === null) return ORDER.indexOf(a.code) - ORDER.indexOf(b.code);
+    if (a.p.v === null) return 1;
+    if (b.p.v === null) return -1;
+    return b.p.v - a.p.v;
   });
 
-  const last=c.series[c.series.length-1];
-  const lab=el("text",{class:"endlab",x:sx(last[0])+10,y:sy(last[1])+4,fill:col});
-  lab.textContent=code+" · "+last[0];
-  lab.style.setProperty("--d",(delay+1700)+"ms");
-  gEnd.appendChild(lab);
-  endLabs.push({lab,x:sx(last[0])+10,y:sy(last[1])+4,
-                w:(lab.getComputedTextLength&&lab.getComputedTextLength())||lab.textContent.length*7.2});
+  ranked.forEach((o, i) => {
+    const r = rows[o.code], p = o.p, d = DATA[o.code];
+    r.el.style.setProperty("--i", i);
+    r.el.style.setProperty("--ty", (i * ROW_H()) + "px");
 
-  const li=document.createElement("li");
-  li.innerHTML=`<span class="swatch" style="background:${col}"></span>${c.name}`;
-  legend.appendChild(li);
-});
-
-// Nudge end labels apart where two series finish at nearly the same value (China/India).
-for(let pass=0,moved=true; pass<40&&moved; pass++){
-  moved=false;
-  for(let i=0;i<endLabs.length;i++) for(let j=i+1;j<endLabs.length;j++){
-    const a=endLabs[i], b=endLabs[j];
-    if(a.x<b.x+b.w && b.x<a.x+a.w){
-      const d=b.y-a.y;
-      if(Math.abs(d)<15){
-        const push=(15-Math.abs(d))/2*(d>=0?1:-1);
-        a.y-=push; b.y+=push; moved=true;
-      }
+    if (p.v === null) {
+      r.el.classList.add("nodata");
+      r.bar.style.width = "0%";
+      r.val.textContent = "";
+      r.nod.hidden = false;
+      r.nod.textContent = "no measurement before " + d.firstObs;
+      return;
     }
-  }
-}
-endLabs.forEach(o=>o.lab.setAttribute("y",o.y.toFixed(2)));
+    r.el.classList.remove("nodata");
+    r.nod.hidden = true;
 
-/* ---------- bars: latest REAL observation <= 2023 ---------- */
-const bars=document.getElementById("bars");
-const barMax=Math.max(...ORDER.map(c=>DATA[c].lastInVal));
-const barRows=[...ORDER].sort((a,b)=>DATA[b].lastInVal-DATA[a].lastInVal).map((code,i)=>{
-  const c=DATA[code], pct=c.lastInVal/barMax*100, wide=pct>34;
-  const li=document.createElement("li");
-  li.className="bar-row";
-  li.innerHTML=
-    `<div class="bar-lab">${c.name}<span class="yr">${c.lastIn} · observed</span></div>`+
-    `<div class="bar-track"><div class="bar-fill" style="--w:${pct.toFixed(2)}%;--d:${i*150}ms;background:${COLOR[code]}"></div>`+
-    `<div class="bar-val${wide?"":" out"}" style="${wide?"":`padding-left:calc(${pct.toFixed(2)}% + 12px)`}">0</div></div>`;
-  bars.appendChild(li);
-  return {node:li.querySelector(".bar-val"), target:c.lastInVal, delay:i*150};
-});
-
-/* ---------- data note ---------- */
-document.getElementById("note").innerHTML =
-  `<strong>The source file is a 5,000-row sample, not a complete series.</strong> Each of these
-   countries has only ${Math.min(...ORDER.map(c=>DATA[c].observed.length))}–${Math.max(...ORDER.map(c=>DATA[c].observed.length))}
-   real observations between 1960 and 2023 rather than 64, and <em>no country has a 2023 value</em>.
-   <ul>
-     <li>Points between two real observations are <strong>linearly interpolated</strong>.</li>
-     <li>No line is <strong>extrapolated</strong> past its last real observation &mdash; this is why the
-         United States line stops at <strong>2014</strong> and Brazil at <strong>2020</strong>.</li>
-     <li>China, India and Indonesia reach 2023 only because the file also contains a real
-         <strong>2024</strong> observation for each, which brackets the final interpolated years.</li>
-     <li>Filled dots are real observations; the segments between them are estimates.</li>
-   </ul>`;
-
-/* ---------- screen-reader table ---------- */
-document.getElementById("sr-table").innerHTML =
-  "<caption>Most recent observed population by country</caption><tr><th>Country</th><th>Year</th><th>Population</th></tr>"+
-  ORDER.map(c=>`<tr><td>${DATA[c].name}</td><td>${DATA[c].lastIn}</td><td>${commas(DATA[c].lastInVal)}</td></tr>`).join("");
-
-/* ---------- animation control ---------- */
-function setFinalNumbers(){ barRows.forEach(b=>b.node.textContent=commas(b.target)); }
-
-function countUp(){
-  barRows.forEach(b=>{
-    const dur=1500, start=performance.now()+b.delay;
-    const step=now=>{
-      const t=Math.min(1,Math.max(0,(now-start)/dur));
-      const e=1-Math.pow(1-t,4);                       // easeOutQuart, matches the bar fill
-      b.node.textContent=commas(Math.round(b.target*e));
-      if(t<1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
+    r.el.style.setProperty("--frac", zero ? 0 : p.v / max);
+    r.bar.classList.toggle("carry", mark && p.k === "carry");
+    r.val.innerHTML = (zero ? "" : num(p.v)) + tagFor(p, mark);
   });
+
+  yearNote.textContent = describe(y);
+  document.getElementById("chartdesc").textContent =
+    "Population in " + y + ". " +
+    ranked.filter(o => o.p.v !== null)
+          .map(o => DATA[o.code].name + " " + fmt(o.p.v) +
+               (o.p.k === "obs" ? " (measured)" :
+                o.p.k === "carry" ? " (carried forward from " + o.p.src + ")" : " (estimated)"))
+          .join("; ") + ".";
 }
 
-function prepare(){
-  paths.forEach(p=>{ const len=p.getTotalLength();
-    p.style.strokeDasharray=len; p.style.setProperty("--len",len); });
+function describe(y) {
+  const n = ORDER.filter(c => at(c, y).k === "obs").length;
+  const missing = ORDER.filter(c => at(c, y).v === null).length;
+  const bits = [];
+  bits.push(n === 0 ? "no measured values this year — all shown are estimates"
+          : n === 1 ? "1 measured value" : n + " measured values");
+  if (missing) bits.push(missing + " not yet recorded");
+  return bits.join(" · ");
 }
 
-function run(){
-  const reduce=mq.matches;
-  document.body.classList.remove("go");
-  if(reduce){
-    // Graceful fallback: no motion at all, everything already in its final state.
-    paths.forEach(p=>{ p.style.strokeDasharray="none"; p.style.strokeDashoffset=0; });
-    document.body.classList.add("go");
-    setFinalNumbers();
+/* ---------- entrance animation ---------- */
+function intro() {
+  chart.classList.remove("entered", "entering", "playing");
+
+  if (reduced()) {                       // no motion: land on final state at once
+    render(END);
+    chart.classList.add("entered");
     return;
   }
-  prepare();
-  barRows.forEach(b=>b.node.textContent="0");
-  void document.body.offsetWidth;                      // force reflow so transitions restart
-  requestAnimationFrame(()=>{ document.body.classList.add("go"); countUp(); });
+
+  render(END, { zero: true });           // start collapsed
+  void chart.offsetWidth;                // force reflow so the 0-width is committed
+  chart.classList.add("entering");
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    chart.classList.add("entered");
+    render(END);                         // grow to real widths, staggered by --i
+    countUp();
+  }));
+
+  const total = 1100 + ORDER.length * 110 + 120;
+  setTimeout(() => chart.classList.remove("entering"), total);
 }
 
-function syncStatus(){
-  const s=document.getElementById("rm-status");
-  s.textContent = mq.matches
-    ? "Reduced motion is on — the chart is shown fully rendered, without animation."
-    : "Animations enabled. Set your OS “reduce motion” preference for a static version.";
-  s.classList.toggle("on",mq.matches);
+/* number roll-up, eased in step with the bars */
+function countUp() {
+  if (reduced()) return;
+  const dur = 1100, ease = t => 1 - Math.pow(1 - t, 5);
+  // delay must match each row's visual rank so digits track their own bar
+  const targets = ORDER.map(c => {
+    const p = at(c, END);
+    if (p.v === null) return null;
+    return { code: c, to: p.v, p: p,
+             delay: (+rows[c].el.style.getPropertyValue("--i") || 0) * 110 };
+  }).filter(Boolean);
+
+  const t0 = performance.now();
+  (function tick(now) {
+    let done = true;
+    targets.forEach(t => {
+      const el = rows[t.code].val;
+      const local = (now - t0 - t.delay) / dur;
+      if (local < 0) { done = false; el.textContent = ""; return; }
+      const k = Math.min(1, local);
+      if (k < 1) done = false;
+      el.innerHTML = num(Math.round(t.to * ease(k))) +
+                     (k === 1 ? tagFor(t.p, interpBox.checked) : "");
+    });
+    if (!done) requestAnimationFrame(tick);
+    else render(END);
+  })(performance.now());
 }
 
-document.getElementById("replay").addEventListener("click",run);
-mq.addEventListener("change",()=>{ syncStatus(); run(); });
+/* ---------- playback ---------- */
+function setPlaying(on) {
+  playing = on;
+  playBtn.textContent = on ? "❚❚ Pause" : "▶ Play";
+  playBtn.setAttribute("aria-label", on ? "Pause animation" : "Play animation through the years");
+  chart.classList.toggle("playing", on && !reduced());
+  clearInterval(timer);
+  if (!on) return;
+  if (year >= END) { year = START; render(year); }
+  timer = setInterval(() => {
+    year++;
+    if (year >= END) { year = END; render(year); setPlaying(false); return; }
+    render(year);
+  }, reduced() ? 200 : 110);
+}
 
-syncStatus();
-prepare();
-run();
+playBtn.addEventListener("click", () => setPlaying(!playing));
+scrub.addEventListener("input", () => {
+  setPlaying(false);
+  year = +scrub.value;
+  chart.classList.add("playing");        // short transition while dragging
+  render(year);
+});
+replayBtn.addEventListener("click", () => { setPlaying(false); year = END; intro(); });
+interpBox.addEventListener("change", () => render(year));
+
+motionBox.addEventListener("change", () => {
+  document.body.classList.toggle("no-motion", motionBox.checked);
+  rmNotice.hidden = !reduced();
+  if (reduced()) { setPlaying(false); chart.classList.remove("entering", "playing"); }
+  render(year);
+});
+mq.addEventListener("change", () => {
+  rmNotice.hidden = !reduced();
+  if (reduced()) setPlaying(false);
+  render(year);
+});
+
+window.addEventListener("resize", () => {
+  chart.style.height = (ORDER.length * ROW_H()) + "px";
+  render(year);
+});
+
+/* ---------- footnotes + table ---------- */
+(function notes() {
+  const total = ORDER.reduce((s, c) =>
+    s + DATA[c].series.filter(p => p.k === "obs").length, 0);
+  document.getElementById("obscount").textContent = total;
+
+  const carried = ORDER.filter(c => at(c, END).k === "carry")
+    .map(c => DATA[c].name + ", last measured in " + DATA[c].lastObs);
+  document.getElementById("carrynote").innerHTML = carried.length
+    ? "<strong>Note:</strong> the source file stops early for " + carried.join("; and ") +
+      ". For every year after that the chart holds the last measured figure and draws " +
+      "the bar with a hatched fill — those are not estimates of the current population."
+    : "";
+
+  let h = "<table><thead><tr><th>Year</th>" +
+    ORDER.map(c => "<th>" + DATA[c].name + "</th>").join("") + "</tr></thead><tbody>";
+  for (let y = START; y <= END; y++) {
+    h += "<tr><td>" + y + "</td>";
+    ORDER.forEach(c => {
+      const p = at(c, y);
+      h += p.v === null
+        ? '<td>—</td>'
+        : '<td class="' + (p.k === "obs" ? "obs" : "") + '">' + fmt(p.v) +
+          (p.k === "obs" ? "" : p.k === "carry" ? " ‡" : " *") + "</td>";
+    });
+    h += "</tr>";
+  }
+  h += "</tbody></table><p style='color:var(--faint);font-size:12px'>" +
+       "Green = measured in source · * interpolated · ‡ carried forward · — no measurement yet</p>";
+  document.getElementById("tblhost").innerHTML = h;
+})();
+
+/* ---------- boot ---------- */
+document.body.classList.toggle("no-motion", mq.matches);
+motionBox.checked = mq.matches;
+rmNotice.hidden = !reduced();
+intro();
 </script>
 </body>
 </html>
